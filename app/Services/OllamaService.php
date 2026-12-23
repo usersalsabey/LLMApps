@@ -9,7 +9,7 @@ use Throwable;
 class OllamaService
 {
     /**
-     * Daftar nama model (tanpa model embedding). Array kosong jika Ollama offline.
+     *
      */
     public function listModels(): array
     {
@@ -32,22 +32,22 @@ class OllamaService
     }
 
     /**
-     * Kirim riwayat chat ke Ollama dan kembalikan isi jawaban.
+     * 
      *
-     * @throws RuntimeException jika koneksi gagal, HTTP error, atau respons tidak valid.
+     * @throws RuntimeException 
      */
     public function chat(string $model, array $messages, array $options = []): string
     {
         $options = array_filter($options, fn ($value) => $value !== null);
         $payload = ['model' => $model, 'messages' => $messages, 'stream' => false];
 
-        // "format" adalah parameter tingkat atas pada /api/chat.
+        
         if (isset($options['format'])) {
             $payload['format'] = $options['format'];
             unset($options['format']);
         }
 
-        // Ollama menamai batas token keluaran "num_predict".
+
         if (isset($options['max_tokens'])) {
             $options['num_predict'] = $options['max_tokens'];
             unset($options['max_tokens']);
