@@ -29,14 +29,11 @@ class ChatController extends Controller
         $activeSessionId = $request->input('session', $firstSession?->id);
         $session = $sessions->firstWhere('id', (int) $activeSessionId) ?? $firstSession;
 
-        // [PERUBAHAN 1] pesan sesi aktif dikirim ke view
         $messages = $session
             ? $session->messages()->orderBy('id')->get()
             : collect();
 
         $models = $this->ollamaService->listModels();
-
-        // [PERUBAHAN 2] status Online/Offline dikirim ke view
         $ollamaOnline = ! empty($models);
 
         if (empty($models)) {
@@ -56,12 +53,10 @@ class ChatController extends Controller
             'model' => 'nullable|string|max:100',
         ]);
 
-        $model = $validated['model'] ?? config('services.ollama.default_model');
-
         $session = ChatSession::create([
             'user_id' => $user->id,
             'title' => 'New Chat',
-            'model' => $model,
+            'model' => $validated['model'] ?? config('services.ollama.default_model'),
         ]);
 
         return redirect()->route('chat.index', ['session' => $session->id]);
@@ -95,9 +90,7 @@ class ChatController extends Controller
         ]);
 
         if ($chatSession->title === 'New Chat') {
-            $chatSession->update([
-                'title' => mb_substr($message, 0, 255),
-            ]);
+            $chatSession->update(['title' => mb_substr($message, 0, 255)]);
         }
 
         $messages = $chatSession->messages()
@@ -110,10 +103,9 @@ class ChatController extends Controller
             ->toArray();
 
         try {
-            $response = $this->ollamaService->chat($model, $messages);
-            $assistantContent = $response['message']['content'] ?? '';
+            $assistantContent = $this->ollamaService->chat($model, $messages);
 
-            if (!is_string($assistantContent) || trim($assistantContent) === '') {
+            if (trim($assistantContent) === '') {
                 throw new \RuntimeException('Empty response from Ollama');
             }
 
@@ -123,14 +115,11 @@ class ChatController extends Controller
                 'content' => $assistantContent,
             ]);
 
-            // [PERUBAHAN 3] simpan model yang dipilih ke sesi
             $chatSession->update(['model' => $model]);
         } catch (Throwable $e) {
             $userMessage->delete();
 
-            return response()->json([
-                'error' => $e->getMessage(),
-            ], 502);
+            return response()->json(['error' => $e->getMessage()], 502);
         }
 
         return response()->json([

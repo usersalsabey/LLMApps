@@ -8,61 +8,58 @@ use Throwable;
 
 class OllamaService
 {
-    protected string $baseUrl;
-    protected string $defaultModel;
-    protected int $timeout;
-
-    public function __construct()
-    {
-        $this->baseUrl = rtrim((string) config('services.ollama.base_url', 'http://127.0.0.1:11434'), '/');
-        $this->defaultModel = (string) config('services.ollama.default_model', 'llama3.2:3b');
-        $this->timeout = (int) config('services.ollama.timeout', 120);
-    }
-
     /**
      * Daftar nama model (tanpa model embedding). Array kosong jika Ollama offline.
      */
     public function listModels(): array
     {
         try {
-            $response = Http::timeout(5)->get($this->baseUrl . '/api/tags');
+            $response = Http::timeout(5)->get($this->url('/api/tags'));
 
-            if (!$response->successful()) {
+            if (! $response->successful()) {
                 return [];
             }
 
-            $rawModels = $response->json('models', []);
-            if (!is_array($rawModels)) {
-                return [];
-            }
-
-            $models = [];
-            foreach ($rawModels as $item) {
-                $name = $item['name'] ?? null;
-                if (is_string($name) && $name !== '' && stripos($name, 'embed') === false) {
-                    $models[] = $name;
-                }
-            }
-
-            return array_values(array_unique($models));
+            return collect($response->json('models', []))
+                ->pluck('name')
+                ->filter(fn ($name) => is_string($name) && $name !== '' && stripos($name, 'embed') === false)
+                ->unique()
+                ->values()
+                ->all();
         } catch (Throwable $e) {
             return [];
         }
     }
 
     /**
-     * Kirim chat ke Ollama. Mengembalikan array respons penuh dari Ollama.
+     * Kirim riwayat chat ke Ollama dan kembalikan isi jawaban.
      *
      * @throws RuntimeException jika koneksi gagal, HTTP error, atau respons tidak valid.
      */
-    public function chat(string $model, array $messages): array
+    public function chat(string $model, array $messages, array $options = []): string
     {
+        $options = array_filter($options, fn ($value) => $value !== null);
+        $payload = ['model' => $model, 'messages' => $messages, 'stream' => false];
+
+        // "format" adalah parameter tingkat atas pada /api/chat.
+        if (isset($options['format'])) {
+            $payload['format'] = $options['format'];
+            unset($options['format']);
+        }
+
+        // Ollama menamai batas token keluaran "num_predict".
+        if (isset($options['max_tokens'])) {
+            $options['num_predict'] = $options['max_tokens'];
+            unset($options['max_tokens']);
+        }
+
+        if ($options !== []) {
+            $payload['options'] = $options;
+        }
+
         try {
-            $response = Http::timeout($this->timeout)->post($this->baseUrl . '/api/chat', [
-                'model' => $model,
-                'messages' => $messages,
-                'stream' => false,
-            ]);
+            $response = Http::timeout((int) config('services.ollama.timeout'))
+                ->post($this->url('/api/chat'), $payload);
         } catch (Throwable $e) {
             throw new RuntimeException(
                 'Tidak dapat terhubung ke Ollama. Pastikan Ollama sedang berjalan dan model sudah di-pull.',
@@ -71,11 +68,19 @@ class OllamaService
             );
         }
 
-        if ($response->successful() && is_array($response->json())) {
-            return $response->json();
+        $content = $response->json('message.content');
+
+        if (! $response->successful() || ! is_string($content)) {
+            $error = $response->json('error');
+
+            throw new RuntimeException(is_string($error) ? $error : 'Gagal mendapatkan respons dari Ollama.');
         }
 
-        $errorDetail = $response->json('error') ?? $response->body() ?: 'Failed to chat with Ollama';
-        throw new RuntimeException(is_string($errorDetail) ? $errorDetail : 'Failed to chat with Ollama');
+        return $content;
+    }
+
+    private function url(string $path): string
+    {
+        return rtrim((string) config('services.ollama.base_url'), '/').$path;
     }
 }

@@ -1,0 +1,5 @@
+DOKUMEN SIMULASI UNTUK KEPERLUAN AKADEMIK (bukan ketentuan bank mana pun)
+Ketentuan Transfer Nasabah Perorangan
+1. Limit transfer harian nasabah perorangan adalah Rp50.000.000.
+2. Limit tersebut merupakan akumulasi seluruh transaksi transfer dalam satu hari kalender.
+3. Transaksi yang melebihi limit harian diproses di kantor cabang dengan persetujuan supervisor.

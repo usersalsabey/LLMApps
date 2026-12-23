@@ -26,3 +26,5 @@ Route::middleware(['auth', 'verified'])->name('chat.')->group(function () {
 });
 
 require __DIR__.'/auth.php';
+
+require __DIR__.'/asn5.php';
